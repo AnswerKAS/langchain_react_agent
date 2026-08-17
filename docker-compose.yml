@@ -1,6 +1,12 @@
 version: "3.9"
 
+# Ollama НЕ описана здесь как сервис — она работает на хосте (см. секцию
+# "Запуск" в README.md), контейнеры обращаются к ней через
+# host.docker.internal (см. extra_hosts/OLLAMA_BASE_URL у backend ниже).
 services:
+  # MCP-сервер: единственный источник каталога категорий/сервисов/
+  # подсервисов (mcp_server/catalog.py). backend обращается к нему по
+  # сети через MCP_SERVER_URL, а не встраивает данные каталога в себя.
   mcp-server:
     build: ./mcp_server
     container_name: mcp-server
@@ -20,11 +26,20 @@ services:
       # На Linux host.docker.internal по умолчанию не резолвится — эта
       # запись добавляет её (на Windows/macOS Docker Desktop не мешает).
       - "host.docker.internal:host-gateway"
+    # depends_on без condition — гарантирует только порядок СТАРТА
+    # контейнера, не готовность приложения внутри (mcp-server может ещё
+    # не принимать запросы, когда backend уже поднялся). Поэтому backend
+    # подключается к MCP лениво при первом /chat-запросе (см. get_agent()
+    # в agent.py) и явно возвращает 503, если MCP/Ollama ещё не готовы,
+    # а не падает при старте.
     depends_on:
       - mcp-server
     ports:
       - "8000:8000"
 
+  # Чат на React (Vite dev server). Обращается к backend по BACKEND_URL —
+  # см. frontend/src (не описан подробно в этом файле, т.к. сам по себе
+  # не участвует в LLM/MCP-логике проекта).
   frontend:
     build: ./frontend
     container_name: frontend
